@@ -1,151 +1,196 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
+import { useToast } from '../context/toastContext';
+import AccessibilityPanel from './AccessibilityPanel';
+import BagDrawer from './BagDrawer';
+import Icon from './Icon';
 
-const links = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/collection', label: 'The collection' },
-  { to: '/scent-finder', label: 'Find your scent' },
-  { to: '/journal', label: 'Our stories' },
+const CURRENT_YEAR = new Date().getFullYear();
+
+const shopLinks = [
+  { to: '/', label: 'Home', icon: 'home', end: true },
+  { to: '/collection', label: 'The collection', icon: 'bottle' },
+  { to: '/scent-finder', label: 'Find your scent', icon: 'sparkle' },
+  { to: '/journal', label: 'Our stories', icon: 'book' },
 ];
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Collapsible left menu (remembered); on phones it slides in over the page.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('scent_sidebar') === 'collapsed');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const a11yRef = useRef(null);
+
+  // Shopping bag (kept in memory while the page is open)
   const [bag, setBag] = useState([]);
   const [bagOpen, setBagOpen] = useState(false);
 
-  function addToBag(product) {
-    setBag((current) => {
-      const existing = current.find((item) => item.id === product.id);
-      if (existing) {
-        return current.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
-        );
-      }
-      return [...current, { ...product, quantity: 1 }];
-    });
-    setBagOpen(true);
+  useEffect(() => {
+    localStorage.setItem('scent_sidebar', collapsed ? 'collapsed' : 'open');
+  }, [collapsed]);
+
+  // close the phone menu and the display pop-up when the page changes
+  const [lastPath, setLastPath] = useState(location.pathname);
+  if (lastPath !== location.pathname) {
+    setLastPath(location.pathname);
+    setMobileOpen(false);
+    setA11yOpen(false);
   }
 
-  function changeQuantity(productId, amount) {
-    setBag((current) =>
-      current
-        .map((item) =>
-          item.id === productId ? { ...item, quantity: item.quantity + amount } : item,
-        )
-        .filter((item) => item.quantity > 0),
-    );
+  // close the display pop-up on outside click or Escape
+  useEffect(() => {
+    if (!a11yOpen) return undefined;
+    const close = (event) => {
+      if (a11yRef.current && !a11yRef.current.contains(event.target)) setA11yOpen(false);
+    };
+    const escape = (event) => event.key === 'Escape' && setA11yOpen(false);
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [a11yOpen]);
+
+  function addToBag(product) {
+    const inBag = bag.find((item) => item.id === product.id)?.quantity || 0;
+    // you cannot put more bottles in the bag than the shop has in stock (max 10 per order line)
+    if (inBag >= Math.min(product.stock, 10)) {
+      toast.error(product.stock === 0
+        ? `${product.name} is sold out.`
+        : `You can add at most ${Math.min(product.stock, 10)} of ${product.name}.`);
+      return;
+    }
+    setBag((current) => (inBag
+      ? current.map((item) => (item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item))
+      : [...current, { ...product, quantity: 1 }]));
+    setBagOpen(true);
   }
 
   function handleLogout() {
     logout();
+    toast.success('You are signed out.');
     navigate('/');
   }
 
+  function search(event) {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get('q')?.toString().trim();
+    navigate(value ? `/collection?search=${encodeURIComponent(value)}` : '/collection');
+  }
+
+  const isAdmin = user?.role === 'ADMIN';
   const bagCount = bag.reduce((count, item) => count + item.quantity, 0);
-  const bagTotal = bag.reduce((total, item) => total + item.price * item.quantity, 0);
+  const accountLinks = !user ? [] : isAdmin
+    ? [{ to: '/admin/dashboard', label: 'Dashboard', icon: 'shield' }]
+    : [{ to: '/profile', label: 'Profile & orders', icon: 'user' }];
 
   return (
-    <div className="site-shell">
-      <header className="site-header">
-        <Link className="wordmark" to="/" aria-label="Scent Stories home">
-          <span className="wordmark-mark" aria-hidden="true">S</span>
-          <span>Scent <em>Stories</em></span>
-        </Link>
-        <nav className="main-nav" aria-label="Main navigation">
-          {links.map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.end} className={({ isActive }) => (isActive ? 'active' : undefined)}>
-              {link.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="header-actions">
-          {user ? (
-            <>
-              {user.role === 'admin' ? <Link className="account-link" to="/admin/dashboard">Analytics</Link> : null}
-              <Link className="account-link" to={user.role === 'admin' ? '/admin/dashboard' : '/profile'}>Hi, {user.firstName}</Link>
-              <button className="text-button logout-link" onClick={handleLogout} type="button">Log out</button>
-            </>
-          ) : (
-            <Link className="account-link" to="/login">Sign in</Link>
-          )}
-          <button
-            className="bag-button"
-            type="button"
-            onClick={() => setBagOpen(true)}
-            aria-label={`Open shopping bag, ${bagCount} items`}
-          >
-            Bag <span>{bagCount}</span>
+    <div className={`shell${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
+      <a href="#main" className="skip-link">Skip to content</a>
+
+      <aside className="sidebar" aria-label="Main menu">
+        <div className="sidebar-top">
+          <Link to="/" className="brand" aria-label="Scent Stories home">
+            <span className="brand-mark">S</span>
+            <span className="brand-text">Scent<span className="brand-accent">Stories</span></span>
+          </Link>
+          <button type="button" className="icon-btn collapse-btn" onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} aria-expanded={!collapsed}>
+            <Icon name="chevron" />
+          </button>
+          <button type="button" className="icon-btn close-btn" onClick={() => setMobileOpen(false)} aria-label="Close menu">
+            <Icon name="close" />
           </button>
         </div>
-      </header>
 
-      <main>
-        <Outlet context={{ addToBag }} />
-      </main>
+        <nav className="nav">
+          {shopLinks.map((link) => <SideLink key={link.to} {...link} />)}
+          {accountLinks.length ? <div className="nav-label">{isAdmin ? 'Studio' : 'Your account'}</div> : null}
+          {accountLinks.map((link) => <SideLink key={link.to} {...link} />)}
+        </nav>
 
-      <footer className="site-footer">
-        <Link className="wordmark footer-wordmark" to="/">
-          <span className="wordmark-mark" aria-hidden="true">S</span>
-          <span>Scent <em>Stories</em></span>
-        </Link>
-        <p>Small moments. Lasting notes.</p>
-        <span>© 2026 Scent Stories</span>
-      </footer>
-
-      {bagOpen ? (
-        <div className="modal-backdrop" onClick={() => setBagOpen(false)}>
-          <section
-            className="bag-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bag-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="drawer-heading">
-              <div>
-                <p className="eyebrow">Your little collection</p>
-                <h2 id="bag-title">Shopping bag <span>({bagCount})</span></h2>
-              </div>
-              <button className="icon-button" type="button" onClick={() => setBagOpen(false)} aria-label="Close bag">×</button>
+        <div className="sidebar-bottom">
+          {user ? (
+            <div className="me">
+              <span className="avatar" aria-hidden="true">{user.firstName?.[0]?.toUpperCase()}</span>
+              <span className="me-name">
+                <strong>{user.firstName} {user.lastName}</strong>
+                <span>{isAdmin ? 'Admin' : 'Customer'}</span>
+              </span>
+              <button type="button" className="icon-btn" onClick={handleLogout} aria-label="Sign out" title="Sign out">
+                <Icon name="logout" />
+              </button>
             </div>
-            {bag.length ? (
-              <>
-                <ul className="bag-items">
-                  {bag.map((item) => (
-                    <li className="bag-item" key={item.id}>
-                      <img src={item.image} alt="" />
-                      <div className="bag-item-copy">
-                        <strong>{item.name}</strong>
-                        <span>{item.size} · ${item.price}</span>
-                        <div className="quantity-control" aria-label={`${item.name} quantity`}>
-                          <button type="button" onClick={() => changeQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`}>−</button>
-                          <span>{item.quantity}</span>
-                          <button type="button" onClick={() => changeQuantity(item.id, 1)} aria-label={`Add one ${item.name}`}>+</button>
-                        </div>
-                      </div>
-                      <strong>${item.price * item.quantity}</strong>
-                    </li>
-                  ))}
-                </ul>
-                <div className="bag-total"><span>Subtotal</span><strong>${bagTotal.toFixed(2)}</strong></div>
-                <p className="bag-note">Shipping and taxes are calculated at checkout.</p>
-                <button className="button button-dark button-full" type="button" onClick={() => setBagOpen(false)}>
-                  Continue exploring
-                </button>
-              </>
-            ) : (
-              <div className="empty-bag">
-                <span aria-hidden="true">✳</span>
-                <h3>Your bag is taking a quiet moment.</h3>
-                <p>Find a fragrance that feels like you and it will show up here.</p>
-                <Link className="button button-dark" to="/collection" onClick={() => setBagOpen(false)}>Explore the collection</Link>
-              </div>
-            )}
-          </section>
+          ) : (
+            <div className="guest-actions">
+              <Link to="/login" className="btn btn-light btn-block">Sign in</Link>
+              <Link to="/register" className="btn btn-link btn-sm">Create an account</Link>
+            </div>
+          )}
         </div>
-      ) : null}
+      </aside>
+
+      <div className="backdrop" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+
+      <div className="main-col">
+        <header className="topbar">
+          <button type="button" className="icon-btn menu-btn" onClick={() => setMobileOpen(true)} aria-label="Open menu">
+            <Icon name="menu" />
+          </button>
+
+          <form className="top-search" role="search" onSubmit={search}>
+            <Icon name="search" size={18} />
+            <input name="q" type="search" placeholder="Search fragrances or notes, e.g. amber…" aria-label="Search fragrances" />
+          </form>
+
+          <div className="topbar-actions">
+            <div className="popover-wrap" ref={a11yRef}>
+              <button type="button" className="icon-btn a11y-btn" aria-haspopup="dialog" aria-expanded={a11yOpen}
+                onClick={() => setA11yOpen(!a11yOpen)} title="Display settings">
+                <span aria-hidden="true">Aa</span>
+                <span className="sr-only">Display settings</span>
+              </button>
+              {a11yOpen ? (
+                <div className="popover" role="dialog" aria-label="Display settings">
+                  <AccessibilityPanel />
+                </div>
+              ) : null}
+            </div>
+            <button type="button" className="btn btn-primary bag-btn" onClick={() => setBagOpen(true)}
+              aria-label={`Open shopping bag, ${bagCount} items`}>
+              <Icon name="bag" size={18} /><span>Bag</span><span className="bag-count">{bagCount}</span>
+            </button>
+            {!user ? <Link to="/login" className="btn btn-light hide-sm">Sign in</Link> : null}
+          </div>
+        </header>
+
+        <main id="main" className="content" tabIndex={-1}>
+          <Outlet context={{ addToBag }} />
+        </main>
+
+        <footer className="footer">
+          <span>© {CURRENT_YEAR} Scent Stories</span>
+          <span>Small moments. Lasting notes.</span>
+        </footer>
+      </div>
+
+      {bagOpen ? <BagDrawer bag={bag} setBag={setBag} onClose={() => setBagOpen(false)} /> : null}
     </div>
+  );
+}
+
+function SideLink({ to, label, icon, end }) {
+  return (
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} title={label}>
+      <Icon name={icon} />
+      <span className="nav-text">{label}</span>
+    </NavLink>
   );
 }

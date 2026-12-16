@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { AuthContext } from './authContext';
-import { isValidEmail, MIN_PASSWORD_LENGTH } from '../utils/formValidation';
-import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD } from '../data/demoAdmin';
+import { loginAccount, registerAccount } from '../api/scentApi';
 
 const STORAGE_KEY = 'scent_stories_account';
 
+// The signed-in account is remembered in localStorage so a page refresh keeps you signed in.
 function readStoredUser() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const saved = raw ? JSON.parse(raw) : null;
+    // ignore accounts saved by the old browser-only version (they have no database id)
+    if (!saved || typeof saved.id !== 'number' || !['CUSTOMER', 'ADMIN'].includes(saved.role)) return null;
+    return saved;
   } catch (error) {
     console.error('Could not read the saved Scent Stories account.', error);
     return null;
@@ -30,75 +33,37 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
-  function login(email, password) {
-    const normalizedEmail = email.trim();
-    if (!isValidEmail(normalizedEmail)) {
-      throw new Error('Enter a complete email address, like name@example.com.');
-    }
-    if (!password?.trim()) {
-      throw new Error('Enter your password to continue.');
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(`Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    }
-    if (normalizedEmail.toLowerCase() === DEMO_ADMIN_EMAIL) {
-      throw new Error('Use the separate admin sign-in for this account.');
-    }
-
-    const savedUser = readStoredUser();
-    const firstName = normalizedEmail.split('@')[0].split(/[._-]/)[0];
-    const nextUser = {
-      ...(savedUser || {}),
-      firstName: firstName ? `${firstName[0].toUpperCase()}${firstName.slice(1)}` : 'Scent lover',
-      email: normalizedEmail,
-      joined: savedUser?.joined || new Date().getFullYear(),
-      role: 'user',
-    };
-    setUser(nextUser);
-    return nextUser;
+  // POST /api/auth/login - the backend checks the password against the stored hash
+  async function login(email, password) {
+    const account = await loginAccount(email.trim(), password);
+    setUser(account);
+    return account;
   }
 
-  function adminLogin(email, password) {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (normalizedEmail !== DEMO_ADMIN_EMAIL || password !== DEMO_ADMIN_PASSWORD) {
-      throw new Error('The admin email or password is incorrect.');
+  async function adminLogin(email, password) {
+    const account = await loginAccount(email.trim(), password);
+    if (account.role !== 'ADMIN') {
+      throw new Error('This account does not have admin access. Use the customer sign-in instead.');
     }
-    const nextUser = {
-      firstName: 'Scent',
-      lastName: 'Admin',
-      email: DEMO_ADMIN_EMAIL,
-      joined: new Date().getFullYear(),
-      role: 'admin',
-    };
-    setUser(nextUser);
-    return nextUser;
+    setUser(account);
+    return account;
   }
 
-  function register({ firstName, lastName, email, password }) {
-    if (!firstName?.trim() || !lastName?.trim()) {
-      throw new Error('Enter your first and last name.');
-    }
-    if (!isValidEmail(email?.trim() || '')) {
-      throw new Error('Enter a complete email address, like name@example.com.');
-    }
-    if (!password?.trim()) {
-      throw new Error('Enter a password to create your account.');
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(`Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-    }
-    if (email.trim().toLowerCase() === DEMO_ADMIN_EMAIL) {
-      throw new Error('That email is reserved for the admin demo account.');
-    }
-    const nextUser = {
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      joined: new Date().getFullYear(),
-      role: 'user',
-    };
-    setUser(nextUser);
-    return nextUser;
+  // POST /api/auth/register - creates a row in the customers table
+  async function register(form) {
+    const account = await registerAccount({
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim(),
+      email: form.email.trim(),
+      password: form.password,
+    });
+    setUser(account);
+    return account;
+  }
+
+  // after the profile is edited, keep the stored copy in step
+  function updateUser(account) {
+    setUser(account);
   }
 
   function logout() {
@@ -106,7 +71,9 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), login, adminLogin, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, isAuthenticated: Boolean(user), isAdmin: user?.role === 'ADMIN', login, adminLogin, register, updateUser, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

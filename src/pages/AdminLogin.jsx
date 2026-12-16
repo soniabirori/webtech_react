@@ -1,50 +1,64 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
+import { useToast } from '../context/toastContext';
 import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD } from '../data/demoAdmin';
+import FormField from '../components/FormField';
+import Icon from '../components/Icon';
 
 export default function AdminLogin() {
   const { user, adminLogin } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  if (user?.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
+  if (user?.role === 'ADMIN') return <Navigate to="/admin/dashboard" replace />;
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError('');
+    if (!email.trim() || !password) {
+      setError('Enter the admin email and password.');
+      return;
+    }
+    setBusy(true);
     try {
-      adminLogin(email, password);
+      await adminLogin(email, password);
+      toast.success('Signed in to the studio.');
       navigate(location.state?.from || '/admin/dashboard', { replace: true });
     } catch (loginError) {
       setError(loginError.message);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <section className="page auth-page">
-      <div className="auth-art">
-        <img src="https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=1000&q=85" alt="A fragrance bottle in warm light" />
-        <span>SCENT STORIES<br />ADMINISTRATION</span>
-      </div>
-      <form className="auth-form" onSubmit={handleSubmit}>
-        <p className="eyebrow">The studio door</p>
-        <h1>Admin <em>sign-in.</em></h1>
-        <p className="auth-description">Sign in to explore the catalog and content overview.</p>
-        <p className="form-note">
-          Demo credentials: {DEMO_ADMIN_EMAIL} / {DEMO_ADMIN_PASSWORD}. This browser-only demo is not secure for production use.
-        </p>
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <label htmlFor="admin-email">Admin email</label>
-        <input id="admin-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@scentstories.com" required />
-        <label htmlFor="admin-password">Password</label>
-        <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter admin password" required />
-        <button className="button button-dark button-full" type="submit">Open dashboard <span aria-hidden="true">↗</span></button>
-        <p className="auth-switch">Shopping with us? <Link to="/login">User sign-in</Link></p>
+    <div className="auth-page">
+      <form className="card auth-card" onSubmit={handleSubmit} noValidate>
+        <span className="kicker"><Icon name="shield" size={14} /> The studio door</span>
+        <h1>Admin sign-in</h1>
+        <p className="muted">Manage fragrances, scent families, orders and customers.</p>
+        <div className="alert alert-info">
+          Sample admin (created by the backend on first start):<br />
+          <strong>{DEMO_ADMIN_EMAIL}</strong> / <strong>{DEMO_ADMIN_PASSWORD}</strong>
+        </div>
+        {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
+        <FormField label="Admin email" htmlFor="admin-email">
+          <input id="admin-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@scentstories.com" required />
+        </FormField>
+        <FormField label="Password" htmlFor="admin-password">
+          <input id="admin-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter admin password" required />
+        </FormField>
+        <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={busy}>
+          {busy ? 'Checking…' : 'Open dashboard'}
+        </button>
+        <p className="auth-switch">Shopping with us? <Link to="/login">Customer sign-in</Link></p>
       </form>
-    </section>
+    </div>
   );
 }

@@ -1,59 +1,92 @@
-import { Link } from 'react-router-dom';
-import products from '../data/products.json';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
-import FeaturedScentCard from '../components/FeaturedScentCard';
+import { getFragrances } from '../api/scentApi';
+import { useApiData } from '../hooks/useApiData';
+import { money } from '../utils/format';
+import Icon from '../components/Icon';
+import LoadState from '../components/LoadState';
+import ProductCard from '../components/ProductCard';
 
 export default function Home() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const { data: fragrances, loading, error, reload } = useApiData(getFragrances, []);
+
+  // the home page shows the featured fragrances (or the first three if none are featured)
+  const featured = fragrances.filter((fragrance) => fragrance.featured);
+  const highlights = (featured.length ? featured : fragrances).slice(0, 3);
+  const familyCount = new Set(fragrances.map((fragrance) => fragrance.family.name)).size;
+  const fromPrice = fragrances.length ? Math.min(...fragrances.map((fragrance) => Number(fragrance.price))) : 0;
+  const inStock = fragrances.filter((fragrance) => fragrance.stock > 0).length;
+
+  function search(event) {
+    event.preventDefault();
+    const value = new FormData(event.currentTarget).get('q')?.toString().trim();
+    navigate(value ? `/collection?search=${encodeURIComponent(value)}` : '/collection');
+  }
 
   return (
-    <div className="page scent-home-page">
-      <section className="ss-hero">
-        <div className="ss-hero-copy">
-          <p className="ss-eyebrow"><span className="ss-eyebrow-line" /> Fragrance, with feeling</p>
-          <h1>A scent can<br />say <em>everything.</em></h1>
-          <p className="ss-hero-intro">Discover the notes, moods, and little moments that make a fragrance feel like yours.</p>
-          <Link className="ss-button ss-button-dark" to="/collection">Find your fragrance <span aria-hidden="true">→</span></Link>
-          <p className="ss-hero-note">Thoughtfully chosen. Made to be remembered.</p>
-        </div>
-        <div className="ss-hero-art">
-          <img
-            className="ss-hero-photo"
-            src={products[0].image}
-            alt="Glass perfume bottle photographed in warm light"
-          />
-          <span className="ss-hero-art-caption">No. 01&nbsp; / &nbsp;The quiet hour</span>
-        </div>
-      </section>
-
-      <section className="ss-intro">
-        <p className="ss-eyebrow">A little about us</p>
-        <h2>Fragrance is more than a finishing touch.<br /><em>It's a feeling you carry.</em></h2>
-        <p>{user ? `Welcome back, ${user.firstName}. ` : ''}At Scent Stories, every fragrance begins with a mood and ends with a memory. Explore a considered collection made for the many sides of you.</p>
-        <Link className="ss-text-link" to="/journal">Get to know us <span aria-hidden="true">→</span></Link>
-      </section>
-
-      <section className="ss-collection" id="collection">
-        <div className="ss-section-heading">
-          <div>
-            <p className="ss-eyebrow">The fragrance edit</p>
-            <h2>Find your <em>next chapter.</em></h2>
+    <>
+      <section className="hero">
+        <div>
+          <span className="eyebrow">{user ? `Welcome back, ${user.firstName}` : 'Small-batch fragrances'}</span>
+          <h1>A scent can<br /><span className="soft">say everything.</span></h1>
+          <p className="lead">Discover the notes, moods and little moments that make a fragrance feel like yours, then have it delivered to your door.</p>
+          <form className="hero-search" role="search" onSubmit={search}>
+            <Icon name="search" size={18} />
+            <input name="q" type="search" placeholder="Search a fragrance or a note, e.g. rose…" aria-label="Search fragrances" />
+            <button className="btn btn-primary" type="submit">Search</button>
+          </form>
+          <div className="quick-actions">
+            <Link to="/collection" className="quick"><Icon name="bottle" /> Shop the collection</Link>
+            <Link to="/scent-finder" className="quick rose"><Icon name="sparkle" /> Find your scent</Link>
           </div>
-          <Link className="ss-text-link" to="/collection">Three moods. A thousand ways to make them yours <span aria-hidden="true">→</span></Link>
         </div>
-        <div className="ss-product-grid">
-          {products.map((product, index) => (
-            <FeaturedScentCard key={product.id} product={product} number={index + 1} />
-          ))}
+
+        <div className="stats" aria-label="Shop at a glance">
+          <div className="stat"><div className="stat-number">{loading ? '–' : fragrances.length}</div><div className="stat-label">Fragrances</div></div>
+          <div className="stat stat-rose"><div className="stat-number">{loading ? '–' : familyCount}</div><div className="stat-label">Scent families</div></div>
+          <div className="stat stat-green"><div className="stat-number">{loading ? '–' : inStock}</div><div className="stat-label">In stock now</div></div>
+          <div className="stat stat-gold"><div className="stat-number">{loading ? '–' : money(fromPrice).replace('.00', '')}</div><div className="stat-label">Bottles from</div></div>
         </div>
-        <p className="ss-collection-note">Our collection is a starting point. Tell us what you love and we'll help you find your match.</p>
       </section>
 
-      <section className="ss-quote-band" aria-label="Our approach to fragrance">
-        <p className="ss-eyebrow">A note to remember</p>
-        <blockquote>“The best fragrance doesn't enter the room before you. It stays in someone's memory after you leave.”</blockquote>
-        <Link className="ss-button ss-button-outline" to="/scent-finder">Let's find your scent <span aria-hidden="true">→</span></Link>
+      <section className="section">
+        <div className="section-head">
+          <div>
+            <span className="kicker">The fragrance edit</span>
+            <h2>Find your next chapter</h2>
+          </div>
+          <Link to="/collection" className="btn btn-outline">View all</Link>
+        </div>
+        <LoadState loading={loading} error={error} onRetry={reload} label="Loading our fragrances…">
+          <div className="card-grid">
+            {highlights.map((product) => <ProductCard key={product.id} product={product} />)}
+          </div>
+        </LoadState>
       </section>
-    </div>
+
+      <section className="section">
+        <div className="section-head center">
+          <div>
+            <span className="kicker">How it works</span>
+            <h2>From mood to doorstep</h2>
+          </div>
+        </div>
+        <ol className="steps">
+          <li><span className="step-num">1</span><h3>Pick a mood</h3><p>Browse the collection or let the scent finder suggest a match.</p></li>
+          <li><span className="step-num">2</span><h3>Fill your bag</h3><p>Add the bottles you love. We only sell what is really in stock.</p></li>
+          <li><span className="step-num">3</span><h3>We deliver</h3><p>Check out with your address and follow your order from your profile.</p></li>
+        </ol>
+      </section>
+
+      <section className="cta">
+        <div>
+          <h2>Not sure where to start?</h2>
+          <p>Tell us how today feels and we will find the scent story that fits.</p>
+        </div>
+        <Link to="/scent-finder" className="btn btn-lg">Find your scent</Link>
+      </section>
+    </>
   );
 }

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import ProductCard from '../components/ProductCard';
-import products from '../data/products.json';
+import LoadState from '../components/LoadState';
+import { getFragrances } from '../api/scentApi';
+import { useApiData } from '../hooks/useApiData';
 
 const moods = [
   { label: 'Fresh start', family: 'Fresh', symbol: '☼', description: 'Bright, green, and full of possibility.' },
@@ -9,44 +11,53 @@ const moods = [
 ];
 
 export default function ScentFinder() {
+  const { data: fragrances, loading, error, reload } = useApiData(getFragrances, []);
   const [selectedMood, setSelectedMood] = useState(null);
-  const matchingProduct = products.find((product) => product.family === selectedMood?.family);
+
+  // best match: a fragrance in the chosen family that is in stock, featured ones first
+  const matches = fragrances
+    .filter((fragrance) => fragrance.family.name === selectedMood?.family && fragrance.stock > 0)
+    .sort((a, b) => Number(b.featured) - Number(a.featured));
+  const match = matches[0];
 
   return (
-    <div className="page finder-page">
-      <section className="page-intro finder-intro">
-        <p className="eyebrow">A tiny bit of scent intuition</p>
-        <h1>How does today <em>feel?</em></h1>
-        <p>There are no wrong answers. Pick a mood, and we’ll find the scent story that might fit.</p>
-      </section>
-      <section className="mood-grid" aria-label="Choose the mood that feels right">
+    <>
+      <div className="page-head">
+        <span className="kicker">Scent finder</span>
+        <h1>How does today feel?</h1>
+        <p>There are no wrong answers. Pick a mood and we will find the scent story that might fit.</p>
+      </div>
+
+      <div className="mood-grid" role="group" aria-label="Choose the mood that feels right">
         {moods.map((mood) => (
-          <button
-            key={mood.family}
-            className={`mood-card${selectedMood?.family === mood.family ? ' selected' : ''}`}
-            type="button"
-            aria-pressed={selectedMood?.family === mood.family}
-            onClick={() => setSelectedMood(mood)}
-          >
+          <button key={mood.family} type="button" className={`mood-card${selectedMood?.family === mood.family ? ' selected' : ''}`}
+            aria-pressed={selectedMood?.family === mood.family} onClick={() => setSelectedMood(mood)}>
             <span className="mood-symbol" aria-hidden="true">{mood.symbol}</span>
             <span className="mood-title">{mood.label}</span>
             <span className="mood-description">{mood.description}</span>
           </button>
         ))}
-      </section>
-      {matchingProduct ? (
-        <section className="finder-result" aria-live="polite">
-          <div className="finder-result-copy">
-            <p className="eyebrow">Your story for today</p>
-            <h2>{matchingProduct.name}</h2>
-            <p>{matchingProduct.description}</p>
+      </div>
+
+      <LoadState loading={loading} error={error} onRetry={reload}>
+        {match ? (
+          <section className="card finder-result" aria-live="polite">
+            <div>
+              <span className="kicker">Your story for today</span>
+              <h2>{match.name}</h2>
+              <p className="muted">{match.description}</p>
+              {matches.length > 1 ? <span className="pill pill-brand">+ {matches.length - 1} more in the {selectedMood.family} family</span> : null}
+            </div>
+            <ProductCard product={match} />
+          </section>
+        ) : (
+          <div className="empty">
+            {selectedMood
+              ? `Nothing in the ${selectedMood.family} family is in stock right now. Try another mood.`
+              : 'Choose a mood above and your scent story will appear here.'}
           </div>
-          <div className="finder-result-product"><ProductCard product={matchingProduct} /></div>
-        </section>
-      ) : (
-        <p className="finder-prompt">Choose a mood above and your scent story will appear right here.</p>
-      )}
-      <p className="finder-footnote">Think of it as a starting point, not a rule. The best scent is the one that feels like you.</p>
-    </div>
+        )}
+      </LoadState>
+    </>
   );
 }

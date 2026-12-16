@@ -1,114 +1,81 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
-import products from '../data/products.json';
-import { stories } from '../data/stories';
+import { getCustomers, getFamilies, getFragrances, getOrders } from '../api/scentApi';
+import { useApiData } from '../hooks/useApiData';
+import LoadState from '../components/LoadState';
+import AdminOverview from '../components/admin/AdminOverview';
+import FragranceManager from '../components/admin/FragranceManager';
+import FamilyManager from '../components/admin/FamilyManager';
+import OrderManager from '../components/admin/OrderManager';
+import CustomerManager from '../components/admin/CustomerManager';
 
-const families = [...new Set(products.map((product) => product.family))].map((family) => ({
-  name: family,
-  count: products.filter((product) => product.family === family).length,
-}));
+const tabs = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'fragrances', label: 'Fragrances' },
+  { id: 'families', label: 'Scent families' },
+  { id: 'orders', label: 'Orders' },
+  { id: 'customers', label: 'Customers' },
+];
 
-const averagePrice = products.reduce((total, product) => total + product.price, 0) / products.length;
-const featuredCount = products.filter((product) => product.featured).length;
-const maxFamilyCount = Math.max(...families.map((family) => family.count), 1);
+const emptyData = { fragrances: [], families: [], orders: [], customers: [] };
+
+// loads everything the dashboard needs with four GET requests at the same time
+async function loadDashboard() {
+  const [fragrances, families, orders, customers] = await Promise.all([
+    getFragrances(), getFamilies(), getOrders(), getCustomers(),
+  ]);
+  return { fragrances, families, orders, customers };
+}
 
 export default function AdminDashboard() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('overview');
+  // after a save/delete the managers call reload(): fresh data is fetched while the old stays visible
+  const { data, loading, refreshing, error, reload } = useApiData(loadDashboard, emptyData);
+
+  const counts = {
+    fragrances: data.fragrances.length,
+    families: data.families.length,
+    orders: data.orders.length,
+    customers: data.customers.filter((customer) => customer.role === 'CUSTOMER').length,
+  };
 
   return (
-    <section className="page admin-dashboard">
-      <div className="admin-heading">
+    <>
+      <div className="page-head row">
         <div>
-          <p className="eyebrow">Scent Stories · Studio overview</p>
-          <h1>Good day, <em>{user?.firstName}.</em></h1>
-          <p>Here’s a snapshot of the fragrance catalog and journal content.</p>
+          <span className="kicker">Scent Stories · Studio</span>
+          <h1>Good day, {user?.firstName}</h1>
+          <p>Manage the catalog, follow orders and look after your customers.</p>
         </div>
-        <Link className="button button-outline" to="/collection">View storefront <span aria-hidden="true">↗</span></Link>
+        <Link className="btn btn-outline" to="/collection">View storefront</Link>
       </div>
 
-      <p className="admin-demo-note">
-        Demo analytics · Values are calculated from the local sample catalog. There are no live sales, visitor, or customer metrics.
-      </p>
+      <nav className="tabs" role="tablist" aria-label="Dashboard sections">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={activeTab === tab.id ? 'active' : undefined}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+            {counts[tab.id] !== undefined ? <span className="tab-count">{counts[tab.id]}</span> : null}
+          </button>
+        ))}
+        {refreshing ? <span className="refreshing" role="status">Updating…</span> : null}
+      </nav>
 
-      <div className="admin-metrics">
-        <article className="admin-metric">
-          <span>Catalog fragrances</span>
-          <strong>{products.length}</strong>
-          <small>Available in the storefront</small>
-        </article>
-        <article className="admin-metric">
-          <span>Scent families</span>
-          <strong>{families.length}</strong>
-          <small>Distinct catalog categories</small>
-        </article>
-        <article className="admin-metric">
-          <span>Average price</span>
-          <strong>${averagePrice.toFixed(2)}</strong>
-          <small>Across all listed fragrances</small>
-        </article>
-        <article className="admin-metric">
-          <span>Featured fragrances</span>
-          <strong>{featuredCount}</strong>
-          <small>Highlighted on the storefront</small>
-        </article>
-      </div>
-
-      <div className="admin-panels">
-        <article className="admin-panel">
-          <div className="admin-panel-heading">
-            <div><p className="eyebrow">Catalog mix</p><h2>Fragrances by family</h2></div>
-            <span>{products.length} total</span>
-          </div>
-          <div className="family-chart">
-            {families.map((family) => (
-              <div className="family-chart-row" key={family.name}>
-                <div className="family-chart-label"><span>{family.name}</span><strong>{family.count}</strong></div>
-                <div className="family-chart-track" role="img" aria-label={`${family.name}: ${family.count} ${family.count === 1 ? 'fragrance' : 'fragrances'}`}>
-                  <span style={{ width: `${(family.count / maxFamilyCount) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="admin-panel">
-          <div className="admin-panel-heading">
-            <div><p className="eyebrow">Editorial · {stories.length} stories</p><h2>Journal at a glance</h2></div>
-            <Link className="text-link" to="/journal">Read stories <span aria-hidden="true">→</span></Link>
-          </div>
-          <ul className="admin-story-list">
-            {stories.map((story) => (
-              <li key={story.id}>
-                <span>{story.category}</span>
-                <strong>{story.title}</strong>
-              </li>
-            ))}
-          </ul>
-        </article>
-      </div>
-
-      <section className="admin-panel admin-catalog">
-        <div className="admin-panel-heading">
-          <div><p className="eyebrow">Product overview</p><h2>Your fragrance lineup</h2></div>
-          <Link className="text-link" to="/collection">Open collection <span aria-hidden="true">→</span></Link>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead><tr><th>Fragrance</th><th>Family</th><th>Price</th><th>Notes</th><th>Placement</th></tr></thead>
-            <tbody>
-              {products.map((product) => (
-                <tr key={product.id}>
-                  <th scope="row">{product.name}</th>
-                  <td>{product.family}</td>
-                  <td>${product.price.toFixed(2)}</td>
-                  <td>{product.notes.length}</td>
-                  <td>{product.featured ? 'Featured' : 'Standard'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </section>
+      <LoadState loading={loading} error={error} onRetry={reload} label="Loading the studio…">
+        {activeTab === 'overview' ? <AdminOverview data={data} onOpenTab={setActiveTab} /> : null}
+        {activeTab === 'fragrances' ? <FragranceManager fragrances={data.fragrances} families={data.families} onChanged={reload} /> : null}
+        {activeTab === 'families' ? <FamilyManager families={data.families} onChanged={reload} /> : null}
+        {activeTab === 'orders' ? <OrderManager orders={data.orders} onChanged={reload} /> : null}
+        {activeTab === 'customers' ? <CustomerManager customers={data.customers} orders={data.orders} onChanged={reload} /> : null}
+      </LoadState>
+    </>
   );
 }
