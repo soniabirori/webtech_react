@@ -1,0 +1,14 @@
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# local database password
+src/main/resources/secrets.properties
+
+### IDEs ###
+.idea
+*.iml
+.vscode/
+.classpath
+.project
+.settings
+.factorypath
