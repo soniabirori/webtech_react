@@ -21,7 +21,7 @@ Scent Stories is an online shop for a small perfume brand. Shoppers browse the c
 |---|---|---|
 | Front end | React 19, JSX, functional components, hooks (`useState`, `useEffect`, `useContext`, custom `useApiData`) | All pages, forms, state and events |
 | | React Router 7 | Page navigation (`/collection`, `/profile`, `/admin/dashboard`, …) |
-| | `fetch` API (wrapper in `src/api/client.js`) | HTTP requests with JSON to the REST API |
+| | `fetch` API (wrapper in `frontend/src/api/client.js`) | HTTP requests with JSON to the REST API |
 | | CSS (`styles.css`, CSS variables) + Outfit font | One design system: collapsible sidebar, top bar, light / dark / high-contrast themes, adjustable text size, responsive layout (desktop, tablet, phone) |
 | | Vite 8 · oxlint | Dev server/build · code checks |
 | Back end | Java 21, Spring Boot 3.4.5 (`spring-boot-starter-web`) | REST controllers, JSON request/response |
@@ -73,20 +73,24 @@ webtech_react/
 ├── database/
 │   ├── 01_create_database.sql       creates scent_stories_db
 │   └── 02_schema_and_sample_data.sql  tables, constraints and sample data
-├── docs/screenshots/                screenshots of the working app
-├── src/                             React front end
-│   ├── api/                         client.js (fetch wrapper) + scentApi.js (all endpoints)
-│   ├── components/                  Layout (sidebar + top bar), BagDrawer, ProductCard, Modal, ConfirmDialog,
-│   │                                FormField, AccessibilityPanel, Icon, …
-│   │   └── admin/                   dashboard tabs: Overview, Fragrance/Family/Order/Customer managers
-│   ├── context/                     AuthProvider (signed-in account), ToastProvider (messages),
-│   │                                PrefsProvider (theme + text size, saved in localStorage)
-│   ├── hooks/useApiData.js          loads API data with loading / error states
-│   ├── pages/                       one component per route
-│   ├── utils/                       form validation + formatting helpers
-│   ├── data/stories.js              journal articles (static editorial content)
-│   └── styles.css                   the whole design system (themes, layout, components)
-└── package.json
+├── docs/                            demo guide, project guide, screenshots/
+└── frontend/                        React front end (Vite)
+    ├── src/
+    │   ├── api/                     client.js (fetch wrapper) + scentApi.js (all endpoints)
+    │   ├── components/              Layout (sidebar + top bar), BagDrawer, ProductCard, Modal, ConfirmDialog,
+    │   │   │                        FormField, AccessibilityPanel, Icon, …
+    │   │   └── admin/               dashboard tabs: Overview, Fragrance/Family/Order/Customer managers
+    │   ├── context/                 AuthProvider (signed-in account), ToastProvider (messages),
+    │   │                            PrefsProvider (theme + text size, saved in localStorage)
+    │   ├── hooks/useApiData.js      loads API data with loading / error states
+    │   ├── pages/                   one component per route
+    │   ├── utils/                   form validation + formatting helpers
+    │   ├── data/stories.js          journal articles (static editorial content)
+    │   └── styles.css               the whole design system (themes, layout, components)
+    ├── public/                      static files
+    ├── index.html                   entry page
+    ├── vite.config.js
+    └── package.json                 npm scripts and dependencies
 ```
 
 ## 4. Data model (JPA entities)
@@ -212,12 +216,13 @@ Configuration lives in `backend/src/main/resources/application.properties`:
 ### Step 3: start the front end
 
 ```bash
-# in the project root (webtech_react/)
+# in a second terminal, from the project root (webtech_react/)
+cd frontend
 npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. The React app calls `http://localhost:8080/api` by default. To use another URL, create a `.env.local` file containing `VITE_API_URL=http://your-host:port/api` (see `.env.example`).
+Open **http://localhost:5173**. The React app calls `http://localhost:8080/api` by default. To use another URL, create a `frontend/.env.local` file containing `VITE_API_URL=http://your-host:port/api` (see `frontend/.env.example`).
 
 ### Accounts
 
@@ -300,4 +305,4 @@ The tests use an in-memory H2 database (`src/test/resources/application.properti
 
 - **Sign-in is kept in the browser only.** The API checks the password at login, but it does not issue a token, so the API endpoints themselves are not protected; the admin pages are hidden by the React route guard only. A production version would add Spring Security with sessions or JWT and check the ADMIN role on the server.
 - There is no online payment; orders are paid on delivery.
-- Journal articles are static content in `src/data/stories.js`.
+- Journal articles are static content in `frontend/src/data/stories.js`.
